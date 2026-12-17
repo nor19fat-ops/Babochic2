@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: of-tracker
+    runtime: node
+    plan: starter
+    buildCommand: echo "no build"
+    startCommand: node server.js
+    disk:
+      name: data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: DATA_DIR
+        value: /var/data
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: APP_PASSWORD
+        sync: false
