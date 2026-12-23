@@ -44,7 +44,7 @@ button,.btn{font-family:inherit;font-size:.95rem;font-weight:600;border-radius:6
 button.primary,.btn.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
 button:disabled{opacity:.5;cursor:default}
 button:focus-visible,.btn:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.actions{display:flex;gap:8px;flex-wrap:wrap} a.btn{text-decoration:none} .wa{background:#25d366!important;color:#fff!important;border-color:#25d366!important} .searchbox{display:flex;gap:8px;flex-wrap:wrap} .searchbox input{flex:1;min-width:200px;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--fg)} .st{font:inherit;font-weight:700;padding:8px;border-radius:6px;border:1px solid var(--line);min-height:40px} .st-green{background:#d9f2e2;color:#0d5c2e} .st-red{background:#fde0de;color:#8f1d17} .st-orange{background:#ffe8cc;color:#8a4b00} .st-note{background:#e8e6ff;color:#3d348b}
+.actions{display:flex;gap:8px;flex-wrap:wrap} a.btn{text-decoration:none} .wa{background:#25d366!important;color:#fff!important;border-color:#25d366!important} .searchbox{display:flex;gap:8px;flex-wrap:wrap} .searchbox input{flex:1;min-width:200px;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--fg)}
 input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
 .status{display:flex;align-items:center;gap:10px;font-size:.95rem}
@@ -162,23 +162,18 @@ html,body{margin:0}
     {k:'unit',t:'الوحدة'},
     {k:'qty',t:'الكمية',cls:'num'},
     {k:'addedBy',t:'أضافه',ro:true},
-    {k:'worker',t:'العامل (من نفّذ)',cls:'worker'},
-    {k:'status',t:'حالة العمل',cls:'status'}
+    {k:'worker',t:'العامل (من نفّذ)',cls:'worker'}
   ];
   var WORKERS=['cnc1','cnc2'], auth=false, userName='', appKey='';
   var $=function(id){return document.getElementById(id)};
   var firstLoad=true, known={}, myTs={}, baseTitle=document.title, toastTimer=null, unread=0, pollTimer=null;
   var rows=[], draft=[], lastFile=null, searchQ="";
-  var STATUSES=["ليس بعد","تم التفصيل","أُرسل للخياطة","ناقص قماش","ملاحظة"];
 
   function pad(n){return String(n).padStart(2,'0')}
   function fmtDate(d){return pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+d.getFullYear()}
 
   function td(text,cls){var c=document.createElement('td');if(cls)c.className=cls;c.textContent=text==null?'':String(text);return c}
 
-  function statusClass(v){return (v==="تم التفصيل"||v==="أُرسل للخياطة")?"st st-green":v==="ناقص قماش"?"st st-red":v==="ملاحظة"?"st st-note":"st st-orange"}
-  function statusSelect(cur,onPick){var sel=document.createElement("select");sel.className=statusClass(cur||"ليس بعد");STATUSES.forEach(function(v){var o=document.createElement("option");o.value=v;o.textContent=v;if(v===(cur||"ليس بعد"))o.selected=true;sel.appendChild(o)});sel.addEventListener("change",function(){sel.className=statusClass(sel.value);onPick(sel.value)});return sel}
-  async function setStatusRow(row,v){var old=row.status;row.status=v;try{await api("PATCH","/api/rows/"+row.id,{status:v})}catch(e){row.status=old;renderLog();showToast("تعذر حفظ الحالة.")}}
   function renderLog(){
     var t=$('log'); t.textContent='';
     var thead=document.createElement('thead'),hr=document.createElement('tr');
@@ -194,14 +189,12 @@ html,body{margin:0}
     var batchesOf={};
     rows.forEach(function(x){var n=normNum(x.ofNumber);if(n){(batchesOf[n]=batchesOf[n]||{})[x.ts||0]=1}});
     var shown=searchQ?rows.filter(function(x){return normNum(x.ofNumber).indexOf(searchQ)>-1}):rows;
-    if(rows.length&&!shown.length){var er=document.createElement('tr'),ec=document.createElement('td');ec.colSpan=COLS.length+1;ec.className='empty';ec.textContent='لا يوجد أمر بهذا الرقم.';er.appendChild(ec);tb.appendChild(er)}
     shown.forEach(function(row){
       var r=document.createElement('tr');
       var rn=normNum(row.ofNumber),isDup=rn&&Object.keys(batchesOf[rn]).length>1;
       COLS.forEach(function(c){
         var cell;
         if(c.k==='worker'){cell=document.createElement('td');cell.appendChild(workerChips(row.worker,function(v){setWorker(row,v)}))}
-        else if(c.k==='status'){cell=document.createElement('td');cell.appendChild(statusSelect(row.status,function(v){setStatusRow(row,v)}))}
         else cell=td(row[c.k],c.cls);
         if(isDup&&c.k==='ofNumber'){cell.className=(cell.className+' dupcell').trim();cell.title='أمر مكرر'}
         r.appendChild(cell);
@@ -320,4 +313,39 @@ html,body{margin:0}
   function notifyNewRows(added){
     var groups={};
     added.forEach(function(x){
-      i
+      if(x.ts&&myTs[x.ts])return;
+      var k=x.ts||x.id;
+      if(!groups[k])groups[k]={num:x.ofNumber,n:0,by:x.addedBy};
+      groups[k].n++;
+    });
+    var ks=Object.keys(groups);
+    if(!ks.length)return;
+    var msg=ks.map(function(k){
+      var g=groups[k];
+      return 'أمر جديد أُضيف'+(g.num?': رقم '+g.num:'')+' ('+g.n+' سطر)'+(g.by?' من '+g.by:'');
+    }).join('\n');
+    showToast(msg);beep();markUnread(ks.length);
+  }
+  $('toastClose').addEventListener('click',function(){$('toast').hidden=true});
+
+  /* ---- server calls ---- */
+  function headers(){
+    var h={'content-type':'application/json'};
+    if(appKey)h['x-app-key']=appKey;
+    if(userName)h['x-user']=encodeURIComponent(userName);
+    return h;
+  }
+  async function api(method,url,body){
+    var r=await fetch(url,{method:method,headers:headers(),body:body?JSON.stringify(body):undefined});
+    if(r.status===401){stopPolling();showLogin('كلمة السر غير صحيحة.');throw Object.assign(new Error('401'),{status:401})}
+    var j=await r.json().catch(function(){return{}});
+    if(!r.ok)throw Object.assign(new Error(j.error||'error'),{status:r.status,code:j.error});
+    return j;
+  }
+  function sortRows(){rows.sort(function(a,b){return (b.ts||0)-(a.ts||0)||(a.seq||0)-(b.seq||0)})}
+  async function load(){
+    var j=await api('GET','/api/rows');
+    var incoming=j.rows||[],added=[];
+    incoming.forEach(function(r){if(!known[r.id]){known[r.id]=1;added.push(r)}});
+    if(firstLoad)firstLoad=false;else notifyNewRows(added);
+    rows=incomin
