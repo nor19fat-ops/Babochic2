@@ -19,7 +19,7 @@ fs.mkdirSync(DATA_DIR,{recursive:true});
 let rows=[];try{rows=JSON.parse(fs.readFileSync(ROWS_FILE,'utf8'))}catch(e){rows=[]}
 let writing=Promise.resolve();
 function persist(){if(SB_URL&&SB_KEY){sb('POST','app_rows',rows.map(r=>({id:r.id,ts:r.ts,data:r}))).catch(e=>console.error(e.message))}const s=JSON.stringify(rows);writing=writing.then(()=>{const t=ROWS_FILE+'.tmp';return fs.promises.writeFile(t,s).then(()=>fs.promises.rename(t,ROWS_FILE))}).catch(e=>console.error('write failed',e));return writing}
-const FIELDS=['ofNumber','orderDate','workshop','operator','note','code','designation','unit','qty','capturedDate','addedBy'];
+const FIELDS=['ofNumber','orderDate','workshop','operator','note','code','designation','unit','qty','capturedDate','addedBy','status'];
 function clean(v,n){return String(v==null?'':v).slice(0,n||400).trim()}
 function send(res,code,obj,headers){res.writeHead(code,Object.assign({'content-type':'application/json; charset=utf-8','cache-control':'no-store'},headers||{}));res.end(JSON.stringify(obj))}
 function readBody(req,limit){return new Promise((resolve,reject)=>{let size=0;const c=[];req.on('data',d=>{size+=d.length;if(size>limit){reject(Object.assign(new Error('too large'),{status:413}));req.destroy()}else c.push(d)});req.on('end',()=>resolve(Buffer.concat(c).toString('utf8')));req.on('error',reject)})}
@@ -70,7 +70,7 @@ const server=http.createServer(async(req,res)=>{
    rows=added.concat(rows);await persist();return send(res,200,{rows:added});
   }
   let m=/^\/api\/rows\/([\w-]+)$/.exec(p);
-  if(m&&req.method==='PATCH'){const body=JSON.parse(await readBody(req,1e4)||'{}');const row=rows.find(r=>r.id===m[1]);if(!row)return send(res,404,{error:'not_found'});if('worker' in body){if(body.worker!==''&&!WORKERS.includes(body.worker))return send(res,400,{error:'bad_worker'});row.worker=body.worker}await persist();return send(res,200,{row})}
+  if(m&&req.method==='PATCH'){const body=JSON.parse(await readBody(req,1e4)||'{}');const row=rows.find(r=>r.id===m[1]);if(!row)return send(res,404,{error:'not_found'});if('worker' in body){if(body.worker!==''&&!WORKERS.includes(body.worker))return send(res,400,{error:'bad_worker'});row.worker=body.worker}if('status' in body){const ST=['ليس بعد','تم التفصيل','أُرسل للخياطة','ناقص قماش','ملاحظة'];if(!ST.includes(body.status))return send(res,400,{error:'bad_status'});row.status=body.status}await persist();return send(res,200,{row})}
   if(m&&req.method==='DELETE'){const n=rows.length;rows=rows.filter(r=>r.id!==m[1]);if(SB_URL&&SB_KEY)sb('DELETE','app_rows?id=eq.'+m[1]).catch(e=>console.error(e.message));if(rows.length===n)return send(res,404,{error:'not_found'});await persist();return send(res,200,{ok:true})}
   if(p==='/api/extract'&&req.method==='POST'){const lim=allowExtract(req.socket.remoteAddress||'');if(lim)return send(res,429,{error:lim});const body=JSON.parse(await readBody(req,12e6)||'{}');return send(res,200,await extract(body.image))}
   return send(res,404,{error:'not_found'});
