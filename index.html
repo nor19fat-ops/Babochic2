@@ -1,26 +1,5 @@
 <!doctype html>
-<html lang="ar" dir="rtl"><head><style>
-@font-face {
-  font-family: "Optimistic";
-  font-style: normal;
-  font-weight: 400 600;
-  font-display: swap;
-  src: url("/fonts/OptimisticAI_VF_Optimized.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Optimistic Mono";
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url("/fonts/OptimisticMono_W_TextRegular.woff2") format("woff2");
-}
-:where(html) {
-  font-family: "Optimistic", system-ui, sans-serif;
-}
-:where(code, pre, kbd, samp) {
-  font-family: "Optimistic Mono", ui-monospace, monospace;
-}
-</style><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>سجل أوامر التصنيع</title><meta name="theme-color" content="#1f4fa3"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png">
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>سجل أوامر التصنيع</title><meta name="theme-color" content="#1f4fa3"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
 /* Layout: sticky header with scan button, review card for the extracted lines, then a wide horizontal log table that scrolls inside its own box. */
@@ -44,7 +23,12 @@ button,.btn{font-family:inherit;font-size:.95rem;font-weight:600;border-radius:6
 button.primary,.btn.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
 button:disabled{opacity:.5;cursor:default}
 button:focus-visible,.btn:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.actions{display:flex;gap:8px;flex-wrap:wrap} a.btn{text-decoration:none} .wa{background:#25d366!important;color:#fff!important;border-color:#25d366!important} .searchbox{display:flex;gap:8px;flex-wrap:wrap} .searchbox input{flex:1;min-width:200px;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--fg)}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:10px}.logo-badge{width:48px;height:48px;border-radius:12px;background:linear-gradient(135deg,#1f4fa3,#25d366);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:22px}
+.themes{display:flex;gap:6px;flex-wrap:wrap}.themes button{min-height:36px;padding:6px 10px;border-radius:999px}
+body[data-bg="green"]{--bg:#e6f4ea;--head:#cfe8d6} body[data-bg="blue"]{--bg:#e3edfb;--head:#c9dbf7} body[data-bg="pink"]{--bg:#fde8f1;--head:#f8cfe0} body[data-bg="sand"]{--bg:#f7ecd7;--head:#ecd9b8} body[data-bg="dark"]{--bg:#12161b;--surface:#1a2028;--fg:#e8ebee;--muted:#93a0ad;--line:#2d3641;--head:#222a34}
+.contacts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}.contact{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:8px}.contact input{font:inherit;padding:9px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}
+.stbtn{font-weight:700;border-radius:999px;min-height:38px;padding:6px 12px;white-space:nowrap}.st-green{background:#c9f0d6!important;color:#0d5c2e!important}.st-red{background:#fbd3d0!important;color:#8f1d17!important}.st-orange{background:#ffe1b8!important;color:#8a4b00!important}.st-note{background:#ddd8ff!important;color:#3d348b!important} a.btn{text-decoration:none} .wa{background:#25d366!important;color:#fff!important;border-color:#25d366!important} .searchbox{display:flex;gap:8px;flex-wrap:wrap} .searchbox input{flex:1;min-width:200px;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--fg)}
 input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
 .status{display:flex;align-items:center;gap:10px;font-size:.95rem}
@@ -95,13 +79,13 @@ html,body{margin:0}
 </style>
 </head><body>
 
-<div class="login" id="login" hidden><form id="loginForm"><h1>سجل أوامر التصنيع</h1><label for="pw" id="pwLabel">كلمة السر<input id="pw" type="password" autocomplete="current-password"></label><label for="who">اسمك<input id="who" type="text" autocomplete="name" placeholder="مثال: محمد"></label><div class="err" id="loginErr" role="alert"></div><button class="primary" type="submit">دخول</button></form></div>
+<div class="login" id="login" hidden><form id="loginForm"><div class="logo"><div class="logo-badge">B</div><div><h1>BABOCHIC</h1><div class="sub">سجل أوامر التصنيع</div></div></div><label for="pw" id="pwLabel">كلمة السر<input id="pw" type="password" autocomplete="current-password"></label><label for="who">اسمك<input id="who" type="text" autocomplete="name" placeholder="مثال: محمد"></label><div class="err" id="loginErr" role="alert"></div><button class="primary" type="submit">دخول</button></form></div>
 
 <div class="wrap" dir="rtl" lang="ar">
   <header>
     <div>
-      <h1>سجل أوامر التصنيع</h1>
-      <div class="sub">صوّر الأمر وسيُضاف سطره إلى الجدول</div>
+      <div class="logo"><div class="logo-badge">B</div><div><h1>BABOCHIC</h1><div class="sub">سجل أوامر التصنيع</div></div></div>
+      <div class="sub">صوّر الأمر وسيُضاف سطره إلى الجدول — نسخة 4</div><div class="themes" id="themes"><button type="button" data-bg="">⚪ فاتح</button><button type="button" data-bg="green">🟢 أخضر</button><button type="button" data-bg="blue">🔵 أزرق</button><button type="button" data-bg="pink">🌸 وردي</button><button type="button" data-bg="sand">🟡 رملي</button><button type="button" data-bg="dark">🌙 داكن</button></div>
     </div>
     <div class="actions">
       <label class="btn primary" for="photo" id="scanBtn" tabindex="0">📷 تصوير أمر</label>
@@ -110,6 +94,7 @@ html,body{margin:0}
       <input type="file" id="gallery" accept="image/*">
       <button class="wa" id="waShareBtn" type="button" hidden>💬 مشاركة واتساب</button>
       <a class="btn wa" href="https://chat.whatsapp.com/JLDnbtF5Aws3PD81mqOo9i" target="_blank" rel="noopener">👥 مجموعة واتساب</a>
+      <button id="excelBtn" type="button">⬇️ تحميل Excel</button>
     </div>
   </header>
 
@@ -129,6 +114,7 @@ html,body{margin:0}
     </div>
   </section>
 
+  <section style="display:flex;flex-direction:column;gap:10px"><h2>📞 الاتصال بالعمال والورشات</h2><div class="contacts" id="contacts"></div><div class="note">اكتب رقم الهاتف مرة واحدة وسيبقى محفوظا في هذا الهاتف.</div></section>
   <section style="display:flex;flex-direction:column;gap:10px;min-width:0" id="sumSection" hidden>
     <h2>ملخص يومي <span class="note">حسب تاريخ التصوير</span></h2>
     <div class="sumbox"><table id="sum"></table></div>
@@ -162,18 +148,21 @@ html,body{margin:0}
     {k:'unit',t:'الوحدة'},
     {k:'qty',t:'الكمية',cls:'num'},
     {k:'addedBy',t:'أضافه',ro:true},
-    {k:'worker',t:'العامل (من نفّذ)',cls:'worker'}
+    {k:'worker',t:'العامل (من نفّذ)',cls:'worker'},
+    {k:'status',t:'حالة العمل',cls:'status'}
   ];
   var WORKERS=['cnc1','cnc2'], auth=false, userName='', appKey='';
   var $=function(id){return document.getElementById(id)};
   var firstLoad=true, known={}, myTs={}, baseTitle=document.title, toastTimer=null, unread=0, pollTimer=null;
-  var rows=[], draft=[], lastFile=null, searchQ="";
+  var rows=[], draft=[], lastFile=null, searchQ=""; var STATUSES=["ليس بعد","تم التفصيل","أُرسل للخياطة","ناقص قماش","ملاحظة"];
 
   function pad(n){return String(n).padStart(2,'0')}
   function fmtDate(d){return pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+d.getFullYear()}
 
   function td(text,cls){var c=document.createElement('td');if(cls)c.className=cls;c.textContent=text==null?'':String(text);return c}
 
+  function statusClass(v){return (v==="تم التفصيل"||v==="أُرسل للخياطة")?"stbtn st-green":v==="ناقص قماش"?"stbtn st-red":v==="ملاحظة"?"stbtn st-note":"stbtn st-orange"}
+  function statusBtn(row){var b=document.createElement("button");b.type="button";b.className=statusClass(row.status||"ليس بعد");b.textContent=row.status||"ليس بعد";b.title="اضغط لتغيير الحالة";b.addEventListener("click",async function(){var i=STATUSES.indexOf(row.status||"ليس بعد");var v=STATUSES[(i+1)%STATUSES.length];var old=row.status;row.status=v;b.className=statusClass(v);b.textContent=v;if(row.id){try{await api("PATCH","/api/rows/"+row.id,{status:v})}catch(e){row.status=old;b.className=statusClass(old);b.textContent=old||"ليس بعد";showToast("تعذر حفظ الحالة.")}}});return b}
   function renderLog(){
     var t=$('log'); t.textContent='';
     var thead=document.createElement('thead'),hr=document.createElement('tr');
@@ -195,6 +184,7 @@ html,body{margin:0}
       COLS.forEach(function(c){
         var cell;
         if(c.k==='worker'){cell=document.createElement('td');cell.appendChild(workerChips(row.worker,function(v){setWorker(row,v)}))}
+        else if(c.k==='status'){cell=document.createElement('td');cell.appendChild(statusBtn(row))}
         else cell=td(row[c.k],c.cls);
         if(isDup&&c.k==='ofNumber'){cell.className=(cell.className+' dupcell').trim();cell.title='أمر مكرر'}
         r.appendChild(cell);
@@ -284,68 +274,4 @@ html,body{margin:0}
     var tb=document.createElement('tbody');
     s.forEach(function(g){
       var r=document.createElement('tr');
-      r.appendChild(td(g.day,'date'));r.appendChild(td(g.orders,'num'));r.appendChild(td(g.lines,'num'));r.appendChild(td(g.qty,'num'));
-      tb.appendChild(r);
-    });
-    t.appendChild(tb);
-  }
-
-  /* ---- notice when someone else adds an order ---- */
-  function showToast(msg){
-    $('toastMsg').textContent=msg;$('toast').hidden=false;
-    clearTimeout(toastTimer);toastTimer=setTimeout(function(){$('toast').hidden=true},10000);
-  }
-  function beep(){
-    try{
-      var A=window.AudioContext||window.webkitAudioContext;if(!A)return;
-      var ctx=new A(),o=ctx.createOscillator(),g=ctx.createGain();
-      o.type='sine';o.frequency.value=880;g.gain.value=0.08;
-      o.connect(g);g.connect(ctx.destination);o.start();
-      g.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+0.35);
-      o.stop(ctx.currentTime+0.4);
-    }catch(e){}
-  }
-  function markUnread(n){
-    if(!document.hidden)return;
-    unread+=n;document.title='('+unread+') '+baseTitle;
-  }
-  document.addEventListener('visibilitychange',function(){if(!document.hidden){unread=0;document.title=baseTitle}});
-  function notifyNewRows(added){
-    var groups={};
-    added.forEach(function(x){
-      if(x.ts&&myTs[x.ts])return;
-      var k=x.ts||x.id;
-      if(!groups[k])groups[k]={num:x.ofNumber,n:0,by:x.addedBy};
-      groups[k].n++;
-    });
-    var ks=Object.keys(groups);
-    if(!ks.length)return;
-    var msg=ks.map(function(k){
-      var g=groups[k];
-      return 'أمر جديد أُضيف'+(g.num?': رقم '+g.num:'')+' ('+g.n+' سطر)'+(g.by?' من '+g.by:'');
-    }).join('\n');
-    showToast(msg);beep();markUnread(ks.length);
-  }
-  $('toastClose').addEventListener('click',function(){$('toast').hidden=true});
-
-  /* ---- server calls ---- */
-  function headers(){
-    var h={'content-type':'application/json'};
-    if(appKey)h['x-app-key']=appKey;
-    if(userName)h['x-user']=encodeURIComponent(userName);
-    return h;
-  }
-  async function api(method,url,body){
-    var r=await fetch(url,{method:method,headers:headers(),body:body?JSON.stringify(body):undefined});
-    if(r.status===401){stopPolling();showLogin('كلمة السر غير صحيحة.');throw Object.assign(new Error('401'),{status:401})}
-    var j=await r.json().catch(function(){return{}});
-    if(!r.ok)throw Object.assign(new Error(j.error||'error'),{status:r.status,code:j.error});
-    return j;
-  }
-  function sortRows(){rows.sort(function(a,b){return (b.ts||0)-(a.ts||0)||(a.seq||0)-(b.seq||0)})}
-  async function load(){
-    var j=await api('GET','/api/rows');
-    var incoming=j.rows||[],added=[];
-    incoming.forEach(function(r){if(!known[r.id]){known[r.id]=1;added.push(r)}});
-    if(firstLoad)firstLoad=false;else notifyNewRows(added);
-    rows=incomin
+      r.appendChild(td(g.day,'
