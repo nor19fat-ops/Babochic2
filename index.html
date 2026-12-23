@@ -98,7 +98,7 @@ html,body{margin:0}
 .login input{font:inherit;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}
 .login .err{color:var(--danger);font-size:.9rem;min-height:1.2em}
 </style>
-</head><body>
+<script>window.onerror=function(m,src,line){var d=document.getElementById("storeNote");if(d)d.textContent="خطأ: "+m+" سطر "+line;return false};</script></head><body>
 
 <div class="login" id="login" hidden><form id="loginForm"><div class="logo"><div class="logo-badge">B</div><div><h1>BABOCHIC</h1><div class="sub">سجل أوامر التصنيع</div></div></div><label for="pw" id="pwLabel">كلمة السر<input id="pw" type="password" autocomplete="current-password"></label><label for="who">اسمك<input id="who" type="text" autocomplete="name" placeholder="مثال: محمد"></label><div class="err" id="loginErr" role="alert"></div><button class="primary" type="submit">دخول</button></form></div>
 
@@ -106,7 +106,7 @@ html,body{margin:0}
   <header>
     <div>
       <div class="logo"><div class="logo-badge">B</div><div><h1>BABOCHIC</h1><div class="sub">سجل أوامر التصنيع</div></div></div>
-      <div class="sub">صوّر الأمر وسيُضاف سطره إلى الجدول — نسخة 6</div><div class="themes" id="themes"><button type="button" data-bg="">⚪ فاتح</button><button type="button" data-bg="green">🟢 أخضر</button><button type="button" data-bg="blue">🔵 أزرق</button><button type="button" data-bg="pink">🌸 وردي</button><button type="button" data-bg="sand">🟡 رملي</button><button type="button" data-bg="dark">🌙 داكن</button></div>
+      <div class="sub">صوّر الأمر وسيُضاف سطره إلى الجدول — نسخة 7</div><div class="themes" id="themes"><button type="button" data-bg="">⚪ فاتح</button><button type="button" data-bg="green">🟢 أخضر</button><button type="button" data-bg="blue">🔵 أزرق</button><button type="button" data-bg="pink">🌸 وردي</button><button type="button" data-bg="sand">🟡 رملي</button><button type="button" data-bg="dark">🌙 داكن</button></div>
     </div>
     <div class="actions">
       <label class="btn primary" for="photo" id="scanBtn" tabindex="0">📷 تصوير أمر</label>
@@ -289,4 +289,260 @@ html,body{margin:0}
     var s=summarize(),t=$('sum');t.textContent='';
     $('sumSection').hidden=!s.length;
     if(!s.length)return;
-    var hr=docum
+    var hr=document.createElement('tr');
+    [['اليوم',''],['عدد الأوامر','num'],['عدد الأسطر','num'],['مجموع الكمية','num']].forEach(function(c){var h=document.createElement('th');h.textContent=c[0];if(c[1])h.className=c[1];hr.appendChild(h)});
+    var th=document.createElement('thead');th.appendChild(hr);t.appendChild(th);
+    var tb=document.createElement('tbody');
+    s.forEach(function(g){
+      var r=document.createElement('tr');
+      r.appendChild(td(g.day,'date'));r.appendChild(td(g.orders,'num'));r.appendChild(td(g.lines,'num'));r.appendChild(td(g.qty,'num'));
+      tb.appendChild(r);
+    });
+    t.appendChild(tb);
+  }
+
+  /* ---- notice when someone else adds an order ---- */
+  function showToast(msg){
+    $('toastMsg').textContent=msg;$('toast').hidden=false;
+    clearTimeout(toastTimer);toastTimer=setTimeout(function(){$('toast').hidden=true},10000);
+  }
+  function beep(){
+    try{
+      var A=window.AudioContext||window.webkitAudioContext;if(!A)return;
+      var ctx=new A(),o=ctx.createOscillator(),g=ctx.createGain();
+      o.type='sine';o.frequency.value=880;g.gain.value=0.08;
+      o.connect(g);g.connect(ctx.destination);o.start();
+      g.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+0.35);
+      o.stop(ctx.currentTime+0.4);
+    }catch(e){}
+  }
+  function markUnread(n){
+    if(!document.hidden)return;
+    unread+=n;document.title='('+unread+') '+baseTitle;
+  }
+  document.addEventListener('visibilitychange',function(){if(!document.hidden){unread=0;document.title=baseTitle}});
+  function notifyNewRows(added){
+    var groups={};
+    added.forEach(function(x){
+      if(x.ts&&myTs[x.ts])return;
+      var k=x.ts||x.id;
+      if(!groups[k])groups[k]={num:x.ofNumber,n:0,by:x.addedBy};
+      groups[k].n++;
+    });
+    var ks=Object.keys(groups);
+    if(!ks.length)return;
+    var msg=ks.map(function(k){
+      var g=groups[k];
+      return 'أمر جديد أُضيف'+(g.num?': رقم '+g.num:'')+' ('+g.n+' سطر)'+(g.by?' من '+g.by:'');
+    }).join('\n');
+    showToast(msg);beep();markUnread(ks.length);
+  }
+  $('toastClose').addEventListener('click',function(){$('toast').hidden=true});
+
+  /* ---- server calls ---- */
+  function headers(){
+    var h={'content-type':'application/json'};
+    if(appKey)h['x-app-key']=appKey;
+    if(userName)h['x-user']=encodeURIComponent(userName);
+    return h;
+  }
+  async function api(method,url,body){
+    var r=await fetch(url,{method:method,headers:headers(),body:body?JSON.stringify(body):undefined});
+    if(r.status===401){stopPolling();showLogin('كلمة السر غير صحيحة.');throw Object.assign(new Error('401'),{status:401})}
+    var j=await r.json().catch(function(){return{}});
+    if(!r.ok)throw Object.assign(new Error(j.error||'error'),{status:r.status,code:j.error});
+    return j;
+  }
+  function sortRows(){rows.sort(function(a,b){return (b.ts||0)-(a.ts||0)||(a.seq||0)-(b.seq||0)})}
+  async function load(){
+    var j=await api('GET','/api/rows');
+    var incoming=j.rows||[],added=[];
+    incoming.forEach(function(r){if(!known[r.id]){known[r.id]=1;added.push(r)}});
+    if(firstLoad)firstLoad=false;else notifyNewRows(added);
+    rows=incoming;sortRows();renderLog();
+    $('storeNote').textContent='الجدول محفوظ على الخادم ويظهر عند كل العمال.';
+  }
+  function startPolling(){stopPolling();pollTimer=setInterval(function(){load().catch(function(){})},8000)}
+  function stopPolling(){clearInterval(pollTimer)}
+  async function removeRow(row){
+    try{await api('DELETE','/api/rows/'+row.id);rows=rows.filter(function(r){return r!==row});renderLog()}catch(e){showToast('تعذر الحذف.')}
+  }
+
+  /* ---- login ---- */
+  function showLogin(msg){$('login').hidden=false;$('loginErr').textContent=msg||'';$('pwLabel').hidden=!auth}
+  function saveLogin(){try{localStorage.setItem('of_key',appKey);localStorage.setItem('of_user',userName)}catch(e){}}
+  function readLogin(){try{appKey=localStorage.getItem('of_key')||'';userName=localStorage.getItem('of_user')||''}catch(e){}}
+  async function boot(){
+    readLogin();
+    try{var cfg=await (await fetch('/api/config')).json();auth=cfg.auth;if(cfg.workers&&cfg.workers.length)WORKERS=cfg.workers}catch(e){}
+    $('who').value=userName;
+    if((auth&&!appKey)||!userName){showLogin('');return}
+    enter();
+  }
+  async function enter(){
+    $('login').hidden=true;renderLog();
+    try{await load();startPolling()}catch(e){if(e.status!==401)$('storeNote').textContent='تعذر الاتصال بالخادم.'}
+  }
+  $('loginForm').addEventListener('submit',function(e){
+    e.preventDefault();
+    userName=$('who').value.trim();appKey=auth?$('pw').value:'';
+    if(!userName){$('loginErr').textContent='اكتب اسمك.';return}
+    if(auth&&!appKey){$('loginErr').textContent='اكتب كلمة السر.';return}
+    saveLogin();enter();
+  });
+  $('logoutBtn').addEventListener('click',function(){stopPolling();firstLoad=true;known={};appKey='';userName='';try{localStorage.removeItem('of_key');localStorage.removeItem('of_user')}catch(e){}$('pw').value='';showLogin('')});
+
+  /* ---- reading the photo ---- */
+  function downscale(file){
+    return new Promise(function(res,rej){
+      var url=URL.createObjectURL(file),img=new Image();
+      img.onload=function(){
+        var m=1800,s=Math.min(1,m/Math.max(img.width,img.height));
+        var c=document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);
+        c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+        c.toBlob(function(b){URL.revokeObjectURL(url);b?res(b):rej(new Error('img'))},'image/jpeg',0.88);
+      };
+      img.onerror=function(){URL.revokeObjectURL(url);rej(new Error('img'))};
+      img.src=url;
+    });
+  }
+
+  var PROMPT='الصورة لورقة "ORDRE DE FABRICATION" (أمر تصنيع) قد تكون مقلوبة أو مدارة. استخرج الحقول بدقة كما هي مكتوبة دون ترجمة أو تعديل. '+
+    'أعد JSON فقط بالشكل: {"ofNumber":"رقم N° O.F.","orderDate":"تاريخ الأمر (Date) كما هو مكتوب","workshop":"Atelier","operator":"Opérateur","note":"Observation",'+
+    '"items":[{"code":"Code Article","designation":"Designation كاملة","unit":"Unité","qty":"Quantité"}]}. '+
+    'items فيه عنصر لكل سطر مادة في الجدول. إن لم يظهر حقل فاجعل قيمته نصا فارغا. لا تضف أي نص خارج JSON.';
+
+  function setStatus(msg,kind){
+    var s=$('status');s.className='status '+(kind||'busy');
+    s.textContent='';
+    if(!kind||kind==='busy'){var sp=document.createElement('span');sp.className='spin';s.appendChild(sp)}
+    var t=document.createElement('span');t.textContent=msg;s.appendChild(t);
+  }
+
+  function renderDraft(){
+    var t=$('draftTable');t.textContent='';
+    var thead=document.createElement('thead'),hr=document.createElement('tr');
+    COLS.forEach(function(c){var h=document.createElement('th');h.textContent=c.t;hr.appendChild(h)});
+    thead.appendChild(hr);t.appendChild(thead);
+    var tb=document.createElement('tbody');
+    draft.forEach(function(row){
+      var r=document.createElement('tr');
+      COLS.forEach(function(c,i){
+        var d=document.createElement('td');if(c.cls)d.className=c.cls;
+        if(c.ro){d.textContent=row[c.k]}
+        else if(c.k==='worker'){d.appendChild(workerChips(row.worker,function(v){row.worker=v}))}
+        else if(c.k==='status'){d.appendChild(statusBtn(row))}
+        else{
+          var inp=document.createElement('input');inp.value=row[c.k]||'';inp.id='d_'+draft.indexOf(row)+'_'+c.k;
+          inp.setAttribute('aria-label',c.t);
+          inp.addEventListener('input',function(){row[c.k]=inp.value;if(c.k==='ofNumber')checkDup()});
+          d.appendChild(inp);
+        }
+        r.appendChild(d);
+      });
+      tb.appendChild(r);
+    });
+    t.appendChild(tb);
+  }
+
+  async function onPhoto(file){
+    if(!file)return;lastFile=file;$('waShareBtn').hidden=false;
+    $('review').hidden=false;$('draftBox').hidden=true;$('draftActions').hidden=true;$('dupWarn').hidden=true;
+    $('thumb').src=URL.createObjectURL(file);
+    setStatus('جارٍ قراءة الصورة…','busy');
+    try{
+      var blob=await downscale(file);
+      var data=await api('POST','/api/extract',{image:await toDataUrl(blob)});
+      var now=new Date(),cd=fmtDate(now),ts=now.getTime();
+      var items=(data&&data.items&&data.items.length)?data.items:[{}];
+      draft=items.map(function(it,i){return{
+        capturedDate:cd,ts:ts,seq:i,addedBy:userName,
+        ofNumber:str(data.ofNumber),orderDate:str(data.orderDate),workshop:str(data.workshop),operator:str(data.operator),note:str(data.note),
+        code:str(it.code),designation:str(it.designation),unit:str(it.unit),qty:str(it.qty),worker:'',status:'ليس بعد'
+      }});
+      renderDraft();checkDup();
+      setStatus(findDups().length?'تمت القراءة. هذا الأمر مسجل مسبقا، راجع التنبيه.':'تمت القراءة. تأكد من الأرقام ثم أضفها.',findDups().length?'err':'ok');
+      $('draftBox').hidden=false;$('draftActions').hidden=false;
+    }catch(e){
+      var codes={no_key:'لم يُضبط مفتاح القراءة على الخادم.',bad_key:'مفتاح Claude API غير صالح.',credit:'رصيد Claude API انتهى. أضف رصيداً من حسابك.',busy:'الخدمة مشغولة، أعد المحاولة بعد قليل.',minute:'محاولات كثيرة، انتظر دقيقة.',daily:'بلغتم الحد اليومي لقراءة الصور.',parse:'تعذرت قراءة الصورة. جرّب صورة أوضح وبإضاءة جيدة.'};
+      if(e&&e.status===401)return;
+      var m=(e&&codes[e.code])||'تعذرت قراءة الصورة. تحقق من الاتصال وجرّب صورة أوضح.';
+      setStatus(m,'err');
+    }
+  }
+  function toDataUrl(blob){return new Promise(function(res,rej){var f=new FileReader();f.onload=function(){res(f.result)};f.onerror=rej;f.readAsDataURL(blob)})}
+  function str(v){return v==null?'':String(v).trim()}
+
+  async function addDraft(){
+    var btn=$('addBtn');
+    if(findDups().length&&btn.dataset.sure!=='1'){btn.dataset.sure='1';btn.textContent='تأكيد الإضافة رغم التكرار';return}
+    btn.disabled=true;
+    draft.forEach(function(r){myTs[r.ts]=1});
+    try{
+      var j=await api('POST','/api/rows',{rows:draft});
+      (j.rows||[]).forEach(function(r){known[r.id]=1;rows.push(r)});
+      sortRows();renderLog();closeReview();
+    }catch(e){if(e.status!==401)setStatus('تعذر الحفظ. أعد المحاولة.','err')}
+    btn.disabled=false;
+  }
+  function closeReview(){$('review').hidden=true;$('dupWarn').hidden=true;draft=[];$('photo').value=''}
+
+  /* ---- export (CSV with BOM so Excel reads Arabic) ---- */
+  function csvCell(v){v=v==null?'':String(v);return /[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
+  function saveBlob(blob,name){
+    var a=document.createElement('a'),u=URL.createObjectURL(blob);
+    a.href=u;a.download=name;document.body.appendChild(a);a.click();
+    setTimeout(function(){URL.revokeObjectURL(u);a.remove()},1000);
+  }
+  async function exportCsv(){
+    var lines=[COLS.map(function(c){return csvCell(c.t)}).join(',')];
+    rows.slice().reverse().forEach(function(r){lines.push(COLS.map(function(c){return csvCell(r[c.k])}).join(','))});
+    var blob=new Blob(['﻿'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
+    saveBlob(blob,'اوامر-التصنيع.csv');
+  }
+
+  async function exportXlsx(){
+    var head=COLS.map(function(c){return c.t});
+    var data=[head];
+    rows.slice().reverse().forEach(function(r){
+      data.push(COLS.map(function(c){
+        var v=r[c.k]==null?'':r[c.k];
+        if(c.k==='qty'&&v!==''&&!isNaN(parseFloat(String(v).replace(',','.'))))return parseFloat(String(v).replace(',','.'));
+        return v;
+      }));
+    });
+    var ws=XLSX.utils.aoa_to_sheet(data);
+    ws['!cols']=[14,18,14,14,14,22,12,48,10,10,12,14].map(function(w){return{wch:w}});
+    var sd=[['اليوم','عدد الأوامر','عدد الأسطر','مجموع الكمية']];
+    summarize().forEach(function(g){sd.push([g.day,g.orders,g.lines,g.qty])});
+    var ws2=XLSX.utils.aoa_to_sheet(sd);
+    ws2['!cols']=[14,14,14,16].map(function(w){return{wch:w}});
+    var wb=XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb,ws,'الأوامر');
+    XLSX.utils.book_append_sheet(wb,ws2,'ملخص يومي');
+    wb.Workbook={Views:[{RTL:true}]};
+    var out=XLSX.write(wb,{bookType:'xlsx',type:'array'});
+    var blob=new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    saveBlob(blob,'اوامر-التصنيع.xlsx');
+  }
+
+  $('photo').addEventListener('change',function(e){var f=e.target.files[0];e.target.value='';onPhoto(f)});
+  $('gallery').addEventListener('change',function(e){var f=e.target.files[0];e.target.value='';onPhoto(f)});
+  $('searchOf').addEventListener('input',function(e){searchQ=normNum(e.target.value);$('clearSearch').hidden=!e.target.value;renderLog()});
+  $('clearSearch').addEventListener('click',function(){$('searchOf').value='';searchQ='';this.hidden=true;renderLog()});
+  $('waShareBtn').addEventListener('click',async function(){if(!lastFile)return;var num=(draft[0]&&draft[0].ofNumber)||'';var text='أمر تصنيع'+(num?' رقم '+num:'');var f=new File([lastFile],lastFile.name||'ordre.jpg',{type:lastFile.type||'image/jpeg'});try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],text:text});return}}catch(e){if(e&&e.name==='AbortError')return}window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank')});
+  $('scanBtn').addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();$('photo').click()}});
+  $('addBtn').addEventListener('click',addDraft);
+  $('cancelBtn').addEventListener('click',closeReview);
+  $('exportBtn').addEventListener('click',function(){exportCsv()});
+
+  try{document.body.dataset.bg=localStorage.getItem("bg")||""}catch(e){}
+  Array.prototype.forEach.call(document.querySelectorAll("#themes button"),function(b){b.addEventListener("click",function(){document.body.dataset.bg=b.dataset.bg;try{localStorage.setItem("bg",b.dataset.bg)}catch(e){}})});
+  (function(){var names=["cnc1","cnc2","ورشة الخياطة","ورشة التركيب"];var box=$("contacts");names.forEach(function(n){var d=document.createElement("div");d.className="contact";var h=document.createElement("strong");h.textContent=n;var inp=document.createElement("input");inp.type="tel";inp.placeholder="رقم الهاتف";inp.inputMode="tel";try{inp.value=localStorage.getItem("phone_"+n)||""}catch(e){}inp.addEventListener("input",function(){try{localStorage.setItem("phone_"+n,inp.value)}catch(e){}});var a=document.createElement("a");a.className="btn wa";a.textContent="📞 اتصال";a.href="#";a.addEventListener("click",function(e){var v=inp.value.replace(/[^+0-9]/g,"");if(!v){e.preventDefault();showToast("اكتب رقم هاتف "+n+" أولا.");return}a.href="tel:"+v});d.appendChild(h);d.appendChild(inp);d.appendChild(a);box.appendChild(d)})})();
+  $("excelBtn").addEventListener("click",function(){exportCsv()});
+  renderLog();
+  boot();
+})();
+</script>
+<script>if("serviceWorker"in navigator)navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){r.unregister()})}).catch(function(){});if(window.caches)caches.keys().then(function(ks){ks.forEach(function(k){caches.delete(k)})});</script>
+<script>(function(){var loc=location.href.replace(/#.*$/,"");var ATTR_NAMES=["data-product-id","data-productid","data-product_id","product-id","productid","product_id","data-source-entity-id","source-entity-id","source_entity_id","data-product","data-metadata","data-meta"];var DATASET_KEYS=["productId","productid","product_id","sourceEntityId","sourceentityid","source_entity_id","product","metadata","meta"];function readProductId(value){if(typeof value!=="string"||value.length===0)return null;if(/^[0-9]{6,}$/.test(value))return value;var match=value.match(/(?:product(?:_|-)?id|source(?:_|-)?entity(?:_|-)?id)["'=:\s]+([0-9]{6,})/i);return match?match[1]:null}function extractProductId(start){for(var node=start;node&&node!==document.body;node=node.parentElement){for(var i=0;i<ATTR_NAMES.length;i++){var attrValue=node.getAttribute&&node.getAttribute(ATTR_NAMES[i]);var attrProductId=readProductId(attrValue);if(attrProductId)return attrProductId}var dataset=node.dataset||null;if(dataset){for(var j=0;j<DATASET_KEYS.length;j++){var dataValue=dataset[DATASET_KEYS[j]];var dataProductId=readProductId(dataValue);if(dataProductId)return dataProductId}}}return null}function isInlineMediaSlotElement(node){return !!(node&&node.getAttribute&&node.getAttribute("data-clippy-inline-media-slot")!==null)}function findInlineMediaSlot(start){for(var node=start;node&&node!==document.body;node=node.parentElement){if(isInlineMediaSlotElement(node))return node}return null}function readInlineMediaUrl(node){if(!node)return null;return node.getAttribute&&((node.getAttribute("data-clippy-inline-media-url")||node.getAttribute("data-url")||node.getAttribute("data_url")))||node.href||null}function stripHash(url){return String(url).replace(/#.*$/,"")}function urlsMatch(a,b){if(!a||!b)return false;try{return stripHash(new URL(a,loc).href)===stripHash(new URL(b,loc).href)}catch(_){return stripHash(a)===stripHash(b)}}function isFirstPartyReelUrl(value){try{var url=new URL(value,loc);if(url.protocol!=="https:")return false;var host=url.hostname.toLowerCase();var supported=host==="instagram.com"||host.endsWith(".instagram.com")||host==="facebook.com"||host.endsWith(".facebook.com");return supported&&/\/reels?\//i.test(url.pathname)}catch(_){return false}}function isInlineMediaUrlClick(node,href){var slot=findInlineMediaSlot(node);if(!slot)return false;var slotUrl=readInlineMediaUrl(slot);if(slotUrl)return urlsMatch(href,slotUrl);return isFirstPartyReelUrl(href)}function findDataHref(start){for(var node=start;node&&node!==document.body;node=node.parentElement){if(node.getAttribute){var href=node.getAttribute("data-href")||node.getAttribute("data-url");if(href)return{href:href,node:node}}}return null}var nativeOpen=window.open;window.open=function(url){if(parent!==window&&typeof url==="string"&&/^https?:\/\//.test(url)){if(navigator.userActivation&&navigator.userActivation.isActive)parent.postMessage({type:"ecto:usercontent-link-click",href:url},"*");return null}return nativeOpen?nativeOpen.apply(window,arguments):null};document.addEventListener("click",function(e){var target=e.target instanceof Element?e.target:null;if(!target)return;if(parent===window)return;var a=target.closest?target.closest("a[href]"):null;if(a&&a.href&&/^https?:\/\//.test(a.href)&&a.href.replace(/#.*$/,"")!==loc){if(isInlineMediaUrlClick(a,a.href))return;var productId=extractProductId(target)||extractProductId(a);if(productId){e.preventDefault();parent.postMessage({type:"ecto-artifact-link-click",productId:productId},"*");return}e.preventDefault();parent.postMessage({type:"ecto:usercontent-link-click",href:a.href},"*");return}var dataHref=findDataHref(target);if(dataHref&&/^https?:\/\//.test(dataHref.href)&&dataHref.href.replace(/#.*$/,"")!==loc){if(isInlineMediaUrlClick(dataHref.node,dataHref.href))return;e.preventDefault();parent.postMessage({type:"ecto:usercontent-link-click",href:dataHref.href},"*")}},true)})();</script><script>(function(){var FOCUS_TYPE="ecto:artifact-focus-request";var CLOSE_TYPE="ecto:artifact-close-request";function focusArtifactDocument(){var body=document.body;if(!body)return;try{window.focus();}catch(e){}if(!body.hasAttribute("tabindex"))body.setAttribute("tabindex","-1");try{body.focus({preventScroll:true});}catch(e){try{body.focus();}catch(e2){}}}window.addEventListener("message",function(event){if(event.source!==window.parent)return;var data=event.data;if(!data||typeof data!=="object"||data.type!==FOCUS_TYPE)return;if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",focusArtifactDocument,{once:true});return;}focusArtifactDocument();});window.addEventListener("keydown",function(event){if(event.key!=="Escape")return;window.setTimeout(function(){if(event.defaultPrevented)return;window.parent.postMessage({type:CLOSE_TYPE},"*");},0);});})();</script></body></html>
