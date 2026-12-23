@@ -44,7 +44,7 @@ button,.btn{font-family:inherit;font-size:.95rem;font-weight:600;border-radius:6
 button.primary,.btn.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
 button:disabled{opacity:.5;cursor:default}
 button:focus-visible,.btn:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.actions{display:flex;gap:8px;flex-wrap:wrap} a.btn{text-decoration:none} .wa{background:#25d366!important;color:#fff!important;border-color:#25d366!important} .searchbox{display:flex;gap:8px;flex-wrap:wrap} .st{font:inherit;font-weight:700;padding:8px;border-radius:6px;border:1px solid var(--line);min-height:40px} .st-green{background:#d9f2e2;color:#0d5c2e} .st-red{background:#fde0de;color:#8f1d17} .st-orange{background:#ffe8cc;color:#8a4b00} .st-note{background:#e8e6ff;color:#3d348b} .searchbox input{flex:1;min-width:200px;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--fg)}
+.actions{display:flex;gap:8px;flex-wrap:wrap} a.btn{text-decoration:none} .wa{background:#25d366!important;color:#fff!important;border-color:#25d366!important} .searchbox{display:flex;gap:8px;flex-wrap:wrap} .searchbox input{flex:1;min-width:200px;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--fg)} .st{font:inherit;font-weight:700;padding:8px;border-radius:6px;border:1px solid var(--line);min-height:40px} .st-green{background:#d9f2e2;color:#0d5c2e} .st-red{background:#fde0de;color:#8f1d17} .st-orange{background:#ffe8cc;color:#8a4b00} .st-note{background:#e8e6ff;color:#3d348b}
 input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
 .status{display:flex;align-items:center;gap:10px;font-size:.95rem}
@@ -169,12 +169,16 @@ html,body{margin:0}
   var $=function(id){return document.getElementById(id)};
   var firstLoad=true, known={}, myTs={}, baseTitle=document.title, toastTimer=null, unread=0, pollTimer=null;
   var rows=[], draft=[], lastFile=null, searchQ="";
+  var STATUSES=["ليس بعد","تم التفصيل","أُرسل للخياطة","ناقص قماش","ملاحظة"];
 
   function pad(n){return String(n).padStart(2,'0')}
   function fmtDate(d){return pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+d.getFullYear()}
 
   function td(text,cls){var c=document.createElement('td');if(cls)c.className=cls;c.textContent=text==null?'':String(text);return c}
 
+  function statusClass(v){return (v==="تم التفصيل"||v==="أُرسل للخياطة")?"st st-green":v==="ناقص قماش"?"st st-red":v==="ملاحظة"?"st st-note":"st st-orange"}
+  function statusSelect(cur,onPick){var sel=document.createElement("select");sel.className=statusClass(cur||"ليس بعد");STATUSES.forEach(function(v){var o=document.createElement("option");o.value=v;o.textContent=v;if(v===(cur||"ليس بعد"))o.selected=true;sel.appendChild(o)});sel.addEventListener("change",function(){sel.className=statusClass(sel.value);onPick(sel.value)});return sel}
+  async function setStatusRow(row,v){var old=row.status;row.status=v;try{await api("PATCH","/api/rows/"+row.id,{status:v})}catch(e){row.status=old;renderLog();showToast("تعذر حفظ الحالة.")}}
   function renderLog(){
     var t=$('log'); t.textContent='';
     var thead=document.createElement('thead'),hr=document.createElement('tr');
@@ -237,18 +241,6 @@ html,body{margin:0}
     try{await api('PATCH','/api/rows/'+row.id,{worker:v})}catch(e){row.worker=old;renderLog();showToast('تعذر حفظ العامل. تحقق من الاتصال.')}
   }
 
-  var STATUSES=['ليس بعد','تم التفصيل','أُرسل للخياطة','ناقص قماش','ملاحظة'];
-  function statusClass(v){return (v==='تم التفصيل'||v==='أُرسل للخياطة')?'st st-green':v==='ناقص قماش'?'st st-red':v==='ملاحظة'?'st st-note':'st st-orange'}
-  function statusSelect(cur,onPick){
-    var sel=document.createElement('select');sel.className=statusClass(cur||'ليس بعد');sel.setAttribute('aria-label','حالة العمل');
-    STATUSES.forEach(function(v){var o=document.createElement('option');o.value=v;o.textContent=v;if(v===(cur||'ليس بعد'))o.selected=true;sel.appendChild(o)});
-    sel.addEventListener('change',function(){sel.className=statusClass(sel.value);onPick(sel.value)});
-    return sel;
-  }
-  async function setStatusRow(row,v){
-    var old=row.status;row.status=v;
-    try{await api('PATCH','/api/rows/'+row.id,{status:v})}catch(e){row.status=old;renderLog();showToast('تعذر حفظ الحالة. تحقق من الاتصال.')}
-  }
   /* ---- repeated orders (same N° O.F. photographed again) ---- */
   function normNum(v){return String(v==null?'':v).replace(/\s+/g,'').toUpperCase()}
   function findDups(){
@@ -324,4 +316,8 @@ html,body{margin:0}
     if(!document.hidden)return;
     unread+=n;document.title='('+unread+') '+baseTitle;
   }
-  document.addEventListener('visibilitychange',function(){if(!document.hidden){unread=0;document.title=baseTi
+  document.addEventListener('visibilitychange',function(){if(!document.hidden){unread=0;document.title=baseTitle}});
+  function notifyNewRows(added){
+    var groups={};
+    added.forEach(function(x){
+      i
