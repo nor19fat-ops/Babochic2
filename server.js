@@ -11,10 +11,14 @@ const MAX_PER_DAY=parseInt(process.env.MAX_EXTRACT_PER_DAY||'200',10);
 const PUBLIC_DIR=__dirname;
 const STATIC=new Set(['index.html','sw.js','manifest.webmanifest','icon-192.png','icon-512.png','icon-maskable-512.png']);
 const ROWS_FILE=path.join(DATA_DIR,'rows.json');
+const SB_URL=(process.env.SUPABASE_URL||'').replace(/\/$/,'');
+const SB_KEY=process.env.SUPABASE_KEY||'';
+async function sb(method,path,body){const r=await fetch(SB_URL+'/rest/v1/'+path,{method,headers:{apikey:SB_KEY,'content-type':'application/json',Prefer:'return=representation,resolution=merge-duplicates'},body:body?JSON.stringify(body):undefined});if(!r.ok)throw new Error('Supabase '+r.status+' '+(await r.text()));const t=await r.text();return t?JSON.parse(t):[]}
+async function sbLoad(){if(!SB_URL||!SB_KEY)return;try{const d=await sb('GET','app_rows?select=data&order=ts.desc');rows=d.map(x=>x.data);console.log('Loaded '+rows.length+' rows from Supabase')}catch(e){console.error(e.message)}}
 fs.mkdirSync(DATA_DIR,{recursive:true});
 let rows=[];try{rows=JSON.parse(fs.readFileSync(ROWS_FILE,'utf8'))}catch(e){rows=[]}
 let writing=Promise.resolve();
-function persist(){const s=JSON.stringify(rows);writing=writing.then(()=>{const t=ROWS_FILE+'.tmp';return fs.promises.writeFile(t,s).then(()=>fs.promises.rename(t,ROWS_FILE))}).catch(e=>console.error('write failed',e));return writing}
+function persist(){if(SB_URL&&SB_KEY){sb('POST','app_rows',rows.map(r=>({id:r.id,ts:r.ts,data:r}))).catch(e=>console.error(e.message))}const s=JSON.stringify(rows);writing=writing.then(()=>{const t=ROWS_FILE+'.tmp';return fs.promises.writeFile(t,s).then(()=>fs.promises.rename(t,ROWS_FILE))}).catch(e=>console.error('write failed',e));return writing}
 const FIELDS=['ofNumber','orderDate','workshop','operator','note','code','designation','unit','qty','capturedDate','addedBy'];
 function clean(v,n){return String(v==null?'':v).slice(0,n||400).trim()}
 function send(res,code,obj,headers){res.writeHead(code,Object.assign({'content-type':'application/json; charset=utf-8','cache-control':'no-store'},headers||{}));res.end(JSON.stringify(obj))}
@@ -67,9 +71,9 @@ const server=http.createServer(async(req,res)=>{
   }
   let m=/^\/api\/rows\/([\w-]+)$/.exec(p);
   if(m&&req.method==='PATCH'){const body=JSON.parse(await readBody(req,1e4)||'{}');const row=rows.find(r=>r.id===m[1]);if(!row)return send(res,404,{error:'not_found'});if('worker' in body){if(body.worker!==''&&!WORKERS.includes(body.worker))return send(res,400,{error:'bad_worker'});row.worker=body.worker}await persist();return send(res,200,{row})}
-  if(m&&req.method==='DELETE'){const n=rows.length;rows=rows.filter(r=>r.id!==m[1]);if(rows.length===n)return send(res,404,{error:'not_found'});await persist();return send(res,200,{ok:true})}
+  if(m&&req.method==='DELETE'){const n=rows.length;rows=rows.filter(r=>r.id!==m[1]);if(SB_URL&&SB_KEY)sb('DELETE','app_rows?id=eq.'+m[1]).catch(e=>console.error(e.message));if(rows.length===n)return send(res,404,{error:'not_found'});await persist();return send(res,200,{ok:true})}
   if(p==='/api/extract'&&req.method==='POST'){const lim=allowExtract(req.socket.remoteAddress||'');if(lim)return send(res,429,{error:lim});const body=JSON.parse(await readBody(req,12e6)||'{}');return send(res,200,await extract(body.image))}
   return send(res,404,{error:'not_found'});
  }catch(e){if(!(e&&e.status))console.error(e);return send(res,(e&&e.status)||500,{error:(e&&e.code)||'server'})}
 });
-server.listen(PORT,()=>{console.log('Listening on '+PORT+' | Gemini models '+MODELS.join(',')+' | rows '+rows.length);if(!APP_PASSWORD)console.warn('WARNING: APP_PASSWORD empty');if(!API_KEY)console.warn('WARNING: GEMINI_API_KEY empty, photo reading disabled')});
+sbLoad().finally(()=>server.listen(PORT,()=>{console.log('Listening on '+PORT+' | Gemini models '+MODELS.join(',')+' | rows '+rows.length);if(!APP_PASSWORD)console.warn('WARNING: APP_PASSWORD empty');if(!API_KEY)console.warn('WARNING: GEMINI_API_KEY empty, photo reading disabled')}));
