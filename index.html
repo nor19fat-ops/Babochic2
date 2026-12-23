@@ -23,7 +23,7 @@ button,.btn{font-family:inherit;font-size:.95rem;font-weight:600;border-radius:6
 button.primary,.btn.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
 button:disabled{opacity:.5;cursor:default}
 button:focus-visible,.btn:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.actions{display:flex;gap:8px;flex-wrap:wrap}
+.actions{display:flex;gap:8px;flex-wrap:wrap} a.btn{text-decoration:none} .wa{background:#25d366!important;color:#fff!important;border-color:#25d366!important} .searchbox{display:flex;gap:8px;flex-wrap:wrap} .st{font:inherit;font-weight:700;padding:8px;border-radius:6px;border:1px solid var(--line);min-height:40px} .st-green{background:#d9f2e2;color:#0d5c2e} .st-red{background:#fde0de;color:#8f1d17} .st-orange{background:#ffe8cc;color:#8a4b00} .st-note{background:#e8e6ff;color:#3d348b} .searchbox input{flex:1;min-width:200px;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--fg)}
 input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
 .status{display:flex;align-items:center;gap:10px;font-size:.95rem}
@@ -85,6 +85,10 @@ html,body{margin:0}
     <div class="actions">
       <label class="btn primary" for="photo" id="scanBtn" tabindex="0">📷 تصوير أمر</label>
       <input type="file" id="photo" accept="image/*" capture="environment">
+      <label class="btn" for="gallery" id="galleryBtn" tabindex="0">🖼️ من المعرض</label>
+      <input type="file" id="gallery" accept="image/*">
+      <button class="wa" id="waShareBtn" type="button" hidden>💬 مشاركة واتساب</button>
+      <a class="btn wa" href="https://chat.whatsapp.com/JLDnbtF5Aws3PD81mqOo9i" target="_blank" rel="noopener">👥 مجموعة واتساب</a>
     </div>
   </header>
 
@@ -114,6 +118,7 @@ html,body{margin:0}
       <h2>الجدول <span class="count" id="count"></span></h2>
       <div class="actions"><button id="exportBtn" hidden>تحميل Excel</button><button id="logoutBtn" type="button">تغيير المستخدم</button></div>
     </div>
+    <div class="searchbox"><input id="searchOf" type="search" inputmode="numeric" placeholder="🔎 ابحث برقم الأمر N° O.F."><button id="clearSearch" type="button" hidden>مسح</button></div>
     <div class="tablebox"><table id="log"></table></div>
     <div class="note" id="storeNote"></div>
   </section>
@@ -136,12 +141,13 @@ html,body{margin:0}
     {k:'unit',t:'الوحدة'},
     {k:'qty',t:'الكمية',cls:'num'},
     {k:'addedBy',t:'أضافه',ro:true},
-    {k:'worker',t:'العامل (من نفّذ)',cls:'worker'}
+    {k:'worker',t:'العامل (من نفّذ)',cls:'worker'},
+    {k:'status',t:'حالة العمل',cls:'status'}
   ];
   var WORKERS=['cnc1','cnc2'], auth=false, userName='', appKey='';
   var $=function(id){return document.getElementById(id)};
   var firstLoad=true, known={}, myTs={}, baseTitle=document.title, toastTimer=null, unread=0, pollTimer=null;
-  var rows=[], draft=[];
+  var rows=[], draft=[], lastFile=null, searchQ="";
 
   function pad(n){return String(n).padStart(2,'0')}
   function fmtDate(d){return pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+d.getFullYear()}
@@ -162,12 +168,15 @@ html,body{margin:0}
     }
     var batchesOf={};
     rows.forEach(function(x){var n=normNum(x.ofNumber);if(n){(batchesOf[n]=batchesOf[n]||{})[x.ts||0]=1}});
-    rows.forEach(function(row){
+    var shown=searchQ?rows.filter(function(x){return normNum(x.ofNumber).indexOf(searchQ)>-1}):rows;
+    if(rows.length&&!shown.length){var er=document.createElement('tr'),ec=document.createElement('td');ec.colSpan=COLS.length+1;ec.className='empty';ec.textContent='لا يوجد أمر بهذا الرقم.';er.appendChild(ec);tb.appendChild(er)}
+    shown.forEach(function(row){
       var r=document.createElement('tr');
       var rn=normNum(row.ofNumber),isDup=rn&&Object.keys(batchesOf[rn]).length>1;
       COLS.forEach(function(c){
         var cell;
         if(c.k==='worker'){cell=document.createElement('td');cell.appendChild(workerChips(row.worker,function(v){setWorker(row,v)}))}
+        else if(c.k==='status'){cell=document.createElement('td');cell.appendChild(statusSelect(row.status,function(v){setStatusRow(row,v)}))}
         else cell=td(row[c.k],c.cls);
         if(isDup&&c.k==='ofNumber'){cell.className=(cell.className+' dupcell').trim();cell.title='أمر مكرر'}
         r.appendChild(cell);
@@ -181,7 +190,7 @@ html,body{margin:0}
       d.appendChild(b);r.appendChild(d);tb.appendChild(r);
     });
     t.appendChild(tb);
-    $('count').textContent=rows.length?'('+rows.length+')':'';
+    $('count').textContent=searchQ?'('+shown.length+' من '+rows.length+')':(rows.length?'('+rows.length+')':'');
     renderSummary();
     $('exportBtn').hidden=!rows.length;
   }
@@ -207,6 +216,18 @@ html,body{margin:0}
     try{await api('PATCH','/api/rows/'+row.id,{worker:v})}catch(e){row.worker=old;renderLog();showToast('تعذر حفظ العامل. تحقق من الاتصال.')}
   }
 
+  var STATUSES=['ليس بعد','تم التفصيل','أُرسل للخياطة','ناقص قماش','ملاحظة'];
+  function statusClass(v){return (v==='تم التفصيل'||v==='أُرسل للخياطة')?'st st-green':v==='ناقص قماش'?'st st-red':v==='ملاحظة'?'st st-note':'st st-orange'}
+  function statusSelect(cur,onPick){
+    var sel=document.createElement('select');sel.className=statusClass(cur||'ليس بعد');sel.setAttribute('aria-label','حالة العمل');
+    STATUSES.forEach(function(v){var o=document.createElement('option');o.value=v;o.textContent=v;if(v===(cur||'ليس بعد'))o.selected=true;sel.appendChild(o)});
+    sel.addEventListener('change',function(){sel.className=statusClass(sel.value);onPick(sel.value)});
+    return sel;
+  }
+  async function setStatusRow(row,v){
+    var old=row.status;row.status=v;
+    try{await api('PATCH','/api/rows/'+row.id,{status:v})}catch(e){row.status=old;renderLog();showToast('تعذر حفظ الحالة. تحقق من الاتصال.')}
+  }
   /* ---- repeated orders (same N° O.F. photographed again) ---- */
   function normNum(v){return String(v==null?'':v).replace(/\s+/g,'').toUpperCase()}
   function findDups(){
@@ -299,203 +320,4 @@ html,body{margin:0}
     }).join('\n');
     showToast(msg);beep();markUnread(ks.length);
   }
-  $('toastClose').addEventListener('click',function(){$('toast').hidden=true});
-
-  /* ---- server calls ---- */
-  function headers(){
-    var h={'content-type':'application/json'};
-    if(appKey)h['x-app-key']=appKey;
-    if(userName)h['x-user']=encodeURIComponent(userName);
-    return h;
-  }
-  async function api(method,url,body){
-    var r=await fetch(url,{method:method,headers:headers(),body:body?JSON.stringify(body):undefined});
-    if(r.status===401){stopPolling();showLogin('كلمة السر غير صحيحة.');throw Object.assign(new Error('401'),{status:401})}
-    var j=await r.json().catch(function(){return{}});
-    if(!r.ok)throw Object.assign(new Error(j.error||'error'),{status:r.status,code:j.error});
-    return j;
-  }
-  function sortRows(){rows.sort(function(a,b){return (b.ts||0)-(a.ts||0)||(a.seq||0)-(b.seq||0)})}
-  async function load(){
-    var j=await api('GET','/api/rows');
-    var incoming=j.rows||[],added=[];
-    incoming.forEach(function(r){if(!known[r.id]){known[r.id]=1;added.push(r)}});
-    if(firstLoad)firstLoad=false;else notifyNewRows(added);
-    rows=incoming;sortRows();renderLog();
-    $('storeNote').textContent='الجدول محفوظ على الخادم ويظهر عند كل العمال.';
-  }
-  function startPolling(){stopPolling();pollTimer=setInterval(function(){load().catch(function(){})},8000)}
-  function stopPolling(){clearInterval(pollTimer)}
-  async function removeRow(row){
-    try{await api('DELETE','/api/rows/'+row.id);rows=rows.filter(function(r){return r!==row});renderLog()}catch(e){showToast('تعذر الحذف.')}
-  }
-
-  /* ---- login ---- */
-  function showLogin(msg){$('login').hidden=false;$('loginErr').textContent=msg||'';$('pwLabel').hidden=!auth}
-  function saveLogin(){try{localStorage.setItem('of_key',appKey);localStorage.setItem('of_user',userName)}catch(e){}}
-  function readLogin(){try{appKey=localStorage.getItem('of_key')||'';userName=localStorage.getItem('of_user')||''}catch(e){}}
-  async function boot(){
-    readLogin();
-    try{var cfg=await (await fetch('/api/config')).json();auth=cfg.auth;if(cfg.workers&&cfg.workers.length)WORKERS=cfg.workers}catch(e){}
-    $('who').value=userName;
-    if((auth&&!appKey)||!userName){showLogin('');return}
-    enter();
-  }
-  async function enter(){
-    $('login').hidden=true;renderLog();
-    try{await load();startPolling()}catch(e){if(e.status!==401)$('storeNote').textContent='تعذر الاتصال بالخادم.'}
-  }
-  $('loginForm').addEventListener('submit',function(e){
-    e.preventDefault();
-    userName=$('who').value.trim();appKey=auth?$('pw').value:'';
-    if(!userName){$('loginErr').textContent='اكتب اسمك.';return}
-    if(auth&&!appKey){$('loginErr').textContent='اكتب كلمة السر.';return}
-    saveLogin();enter();
-  });
-  $('logoutBtn').addEventListener('click',function(){stopPolling();firstLoad=true;known={};appKey='';$('pw').value='';showLogin('')});
-
-  /* ---- reading the photo ---- */
-  function downscale(file){
-    return new Promise(function(res,rej){
-      var url=URL.createObjectURL(file),img=new Image();
-      img.onload=function(){
-        var m=1800,s=Math.min(1,m/Math.max(img.width,img.height));
-        var c=document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);
-        c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-        c.toBlob(function(b){URL.revokeObjectURL(url);b?res(b):rej(new Error('img'))},'image/jpeg',0.88);
-      };
-      img.onerror=function(){URL.revokeObjectURL(url);rej(new Error('img'))};
-      img.src=url;
-    });
-  }
-
-  var PROMPT='الصورة لورقة "ORDRE DE FABRICATION" (أمر تصنيع) قد تكون مقلوبة أو مدارة. استخرج الحقول بدقة كما هي مكتوبة دون ترجمة أو تعديل. '+
-    'أعد JSON فقط بالشكل: {"ofNumber":"رقم N° O.F.","orderDate":"تاريخ الأمر (Date) كما هو مكتوب","workshop":"Atelier","operator":"Opérateur","note":"Observation",'+
-    '"items":[{"code":"Code Article","designation":"Designation كاملة","unit":"Unité","qty":"Quantité"}]}. '+
-    'items فيه عنصر لكل سطر مادة في الجدول. إن لم يظهر حقل فاجعل قيمته نصا فارغا. لا تضف أي نص خارج JSON.';
-
-  function setStatus(msg,kind){
-    var s=$('status');s.className='status '+(kind||'busy');
-    s.textContent='';
-    if(!kind||kind==='busy'){var sp=document.createElement('span');sp.className='spin';s.appendChild(sp)}
-    var t=document.createElement('span');t.textContent=msg;s.appendChild(t);
-  }
-
-  function renderDraft(){
-    var t=$('draftTable');t.textContent='';
-    var thead=document.createElement('thead'),hr=document.createElement('tr');
-    COLS.forEach(function(c){var h=document.createElement('th');h.textContent=c.t;hr.appendChild(h)});
-    thead.appendChild(hr);t.appendChild(thead);
-    var tb=document.createElement('tbody');
-    draft.forEach(function(row){
-      var r=document.createElement('tr');
-      COLS.forEach(function(c,i){
-        var d=document.createElement('td');if(c.cls)d.className=c.cls;
-        if(c.ro){d.textContent=row[c.k]}
-        else if(c.k==='worker'){d.appendChild(workerChips(row.worker,function(v){row.worker=v}))}
-        else{
-          var inp=document.createElement('input');inp.value=row[c.k]||'';inp.id='d_'+draft.indexOf(row)+'_'+c.k;
-          inp.setAttribute('aria-label',c.t);
-          inp.addEventListener('input',function(){row[c.k]=inp.value;if(c.k==='ofNumber')checkDup()});
-          d.appendChild(inp);
-        }
-        r.appendChild(d);
-      });
-      tb.appendChild(r);
-    });
-    t.appendChild(tb);
-  }
-
-  async function onPhoto(file){
-    if(!file)return;
-    $('review').hidden=false;$('draftBox').hidden=true;$('draftActions').hidden=true;$('dupWarn').hidden=true;
-    $('thumb').src=URL.createObjectURL(file);
-    setStatus('جارٍ قراءة الصورة…','busy');
-    try{
-      var blob=await downscale(file);
-      var data=await api('POST','/api/extract',{image:await toDataUrl(blob)});
-      var now=new Date(),cd=fmtDate(now),ts=now.getTime();
-      var items=(data&&data.items&&data.items.length)?data.items:[{}];
-      draft=items.map(function(it,i){return{
-        capturedDate:cd,ts:ts,seq:i,addedBy:userName,
-        ofNumber:str(data.ofNumber),orderDate:str(data.orderDate),workshop:str(data.workshop),operator:str(data.operator),note:str(data.note),
-        code:str(it.code),designation:str(it.designation),unit:str(it.unit),qty:str(it.qty),worker:''
-      }});
-      renderDraft();checkDup();
-      setStatus(findDups().length?'تمت القراءة. هذا الأمر مسجل مسبقا، راجع التنبيه.':'تمت القراءة. تأكد من الأرقام ثم أضفها.',findDups().length?'err':'ok');
-      $('draftBox').hidden=false;$('draftActions').hidden=false;
-    }catch(e){
-      var codes={no_key:'لم يُضبط مفتاح القراءة على الخادم.',bad_key:'مفتاح Claude API غير صالح.',credit:'رصيد Claude API انتهى. أضف رصيداً من حسابك.',busy:'الخدمة مشغولة، أعد المحاولة بعد قليل.',minute:'محاولات كثيرة، انتظر دقيقة.',daily:'بلغتم الحد اليومي لقراءة الصور.',parse:'تعذرت قراءة الصورة. جرّب صورة أوضح وبإضاءة جيدة.'};
-      if(e&&e.status===401)return;
-      var m=(e&&codes[e.code])||'تعذرت قراءة الصورة. تحقق من الاتصال وجرّب صورة أوضح.';
-      setStatus(m,'err');
-    }
-  }
-  function toDataUrl(blob){return new Promise(function(res,rej){var f=new FileReader();f.onload=function(){res(f.result)};f.onerror=rej;f.readAsDataURL(blob)})}
-  function str(v){return v==null?'':String(v).trim()}
-
-  async function addDraft(){
-    var btn=$('addBtn');
-    if(findDups().length&&btn.dataset.sure!=='1'){btn.dataset.sure='1';btn.textContent='تأكيد الإضافة رغم التكرار';return}
-    btn.disabled=true;
-    draft.forEach(function(r){myTs[r.ts]=1});
-    try{
-      var j=await api('POST','/api/rows',{rows:draft});
-      (j.rows||[]).forEach(function(r){known[r.id]=1;rows.push(r)});
-      sortRows();renderLog();closeReview();
-    }catch(e){if(e.status!==401)setStatus('تعذر الحفظ. أعد المحاولة.','err')}
-    btn.disabled=false;
-  }
-  function closeReview(){$('review').hidden=true;$('dupWarn').hidden=true;draft=[];$('photo').value=''}
-
-  /* ---- export (CSV with BOM so Excel reads Arabic) ---- */
-  function csvCell(v){v=v==null?'':String(v);return /[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
-  function saveBlob(blob,name){
-    var a=document.createElement('a'),u=URL.createObjectURL(blob);
-    a.href=u;a.download=name;document.body.appendChild(a);a.click();
-    setTimeout(function(){URL.revokeObjectURL(u);a.remove()},1000);
-  }
-  async function exportCsv(){
-    var lines=[COLS.map(function(c){return csvCell(c.t)}).join(',')];
-    rows.slice().reverse().forEach(function(r){lines.push(COLS.map(function(c){return csvCell(r[c.k])}).join(','))});
-    var blob=new Blob(['﻿'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
-    saveBlob(blob,'اوامر-التصنيع.csv');
-  }
-
-  async function exportXlsx(){
-    var head=COLS.map(function(c){return c.t});
-    var data=[head];
-    rows.slice().reverse().forEach(function(r){
-      data.push(COLS.map(function(c){
-        var v=r[c.k]==null?'':r[c.k];
-        if(c.k==='qty'&&v!==''&&!isNaN(parseFloat(String(v).replace(',','.'))))return parseFloat(String(v).replace(',','.'));
-        return v;
-      }));
-    });
-    var ws=XLSX.utils.aoa_to_sheet(data);
-    ws['!cols']=[14,18,14,14,14,22,12,48,10,10,12,14].map(function(w){return{wch:w}});
-    var sd=[['اليوم','عدد الأوامر','عدد الأسطر','مجموع الكمية']];
-    summarize().forEach(function(g){sd.push([g.day,g.orders,g.lines,g.qty])});
-    var ws2=XLSX.utils.aoa_to_sheet(sd);
-    ws2['!cols']=[14,14,14,16].map(function(w){return{wch:w}});
-    var wb=XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb,ws,'الأوامر');
-    XLSX.utils.book_append_sheet(wb,ws2,'ملخص يومي');
-    wb.Workbook={Views:[{RTL:true}]};
-    var out=XLSX.write(wb,{bookType:'xlsx',type:'array'});
-    var blob=new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
-    saveBlob(blob,'اوامر-التصنيع.xlsx');
-  }
-
-  $('photo').addEventListener('change',function(e){onPhoto(e.target.files[0])});
-  $('scanBtn').addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();$('photo').click()}});
-  $('addBtn').addEventListener('click',addDraft);
-  $('cancelBtn').addEventListener('click',closeReview);
-  $('exportBtn').addEventListener('click',function(){window.XLSX?exportXlsx():exportCsv()});
-
-  renderLog();
-  boot();
-})();
-</script>
-<script>if("serviceWorker"in navigator)navigator.serviceWorker.register("/sw.js").catch(function(){});</script>
-</body></html>
+  $('toastClose').add
